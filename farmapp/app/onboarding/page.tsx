@@ -94,10 +94,12 @@ export default function Onboarding() {
                 })
             });
             
-            signUpData = await signUpRes.json().catch(async () => {
-                const text = await signUpRes.text();
-                throw new Error(text || "Signup failed with non-JSON response");
-            });
+            const responseText = await signUpRes.text();
+            try {
+                signUpData = JSON.parse(responseText);
+            } catch (err) {
+                throw new Error(responseText || "Signup failed with non-JSON response");
+            }
 
             if (!signUpRes.ok) {
                 // Check if user already exists
