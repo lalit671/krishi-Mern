@@ -1,0 +1,22 @@
+{
+  "name": "Krishi 2.0 - Advanced Agriculture",
+  "short_name": "Krishi 2.0",
+  "description": "AI-powered agricultural management platform for farmers and merchants.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#0d1322",
+  "theme_color": "#4edea3",
+  "icons": [
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "orientation": "portrait"
+}

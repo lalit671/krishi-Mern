@@ -1,0 +1,139 @@
+version: '3.8'
+
+services:
+  # 1. API Gateway
+  api-gateway:
+    build:
+      context: ./backend/api-gateway
+      dockerfile: Dockerfile
+    container_name: krishi_api_gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - JWT_SECRET=${JWT_SECRET:-super-secret-key-krishi}
+      - FIELD_SERVICE_URL=http://field-intelligence-service:3001
+      - AI_ORCHESTRATOR_URL=http://ai-orchestrator:3002
+      - MARKETPLACE_URL=http://marketplace-service:3003
+    depends_on:
+      - field-intelligence-service
+      - ai-orchestrator
+      - marketplace-service
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - krishi_network
+
+  # 2. Field Intelligence Service (IoT & Alerts)
+  field-intelligence-service:
+    build:
+      context: ./backend/services/field-intelligence-service
+      dockerfile: Dockerfile
+    container_name: krishi_field_intelligence
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - krishi_network
+
+  # 3. AI Orchestrator
+  ai-orchestrator:
+    build:
+      context: ./backend/services/ai-orchestrator
+      dockerfile: Dockerfile
+    container_name: krishi_ai_orchestrator
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+      - ML_ENGINE_URL=http://ml-engine:5000
+    depends_on:
+      ml-engine:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - krishi_network
+
+  # 4. Marketplace Service
+  marketplace-service:
+    build:
+      context: ./backend/services/marketplace-service
+      dockerfile: Dockerfile
+    container_name: krishi_marketplace
+    ports:
+      - "3003:3003"
+    environment:
+      - PORT=3003
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - krishi_network
+
+  # 5. ML Engine (Python Flask)
+  ml-engine:
+    build:
+      context: ./backend/ml-engine
+      dockerfile: Dockerfile
+    container_name: krishi_ml_engine
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_APP=app.py
+      - FLASK_ENV=production
+      - PORT=5000
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - krishi_network
+
+  # 6. Frontend (Next.js 14)
+  farmapp:
+    build:
+      context: ./farmapp
+      dockerfile: Dockerfile
+    container_name: krishi_farmapp
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_GATEWAY_URL=http://localhost:8080
+      - NEXT_PUBLIC_WS_URI=ws://localhost:3001
+      - NEXT_PUBLIC_MARKET_WS_URI=ws://localhost:3003
+      - NEXT_PUBLIC_VISUAL_CROSSING_API_KEY=${VISUAL_CROSSING_API_KEY}
+    depends_on:
+      - api-gateway
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - krishi_network
+
+networks:
+  krishi_network:
+    driver: bridge

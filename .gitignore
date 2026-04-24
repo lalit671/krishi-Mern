@@ -1,0 +1,60 @@
+# ── Secrets / Environment ─────────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+
+# ── Node.js ───────────────────────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── Next.js ───────────────────────────────────────────────────────────────────
+.next/
+out/
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+*.out.log
+*.err.log
+
+# ── Python ───────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyd
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+venv/
+.venv/
+
+# ── ML Model Files (large binaries — store via Git LFS or DVC) ───────────────
+backend/ml-engine/*.pkl
+backend/ml-engine/*.h5
+*.onnx
+*.csv
+
+# ── Build / Cache ─────────────────────────────────────────────────────────────
+.cache/
+.parcel-cache/
+.vite/
+
+# ── IDE / OS ─────────────────────────────────────────────────────────────────
+.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.sfdx/
+
+# ── Misc dev artifacts ────────────────────────────────────────────────────────
+*.bak
+CLAUDE.md
+AGENTS.md
+
+
+# models

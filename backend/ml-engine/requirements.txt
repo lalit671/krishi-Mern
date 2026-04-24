@@ -1,0 +1,10 @@
+flask
+flask-cors
+scikit-learn
+numpy
+pandas
+joblib
+python-dotenv
+sentry-sdk[flask]
+onnxruntime
+Pillow
