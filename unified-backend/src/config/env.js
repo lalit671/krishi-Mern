@@ -23,14 +23,16 @@ const config = {
   SENTRY_DSN: process.env.SENTRY_DSN,
   
   // CORS
-  ALLOWED_ORIGINS: [
-    'http://localhost:3001',
-    'http://localhost:3002',
-    'http://127.0.0.1:3001',
-    'http://127.0.0.1:3002',
-    'http://192.168.137.1:3001',
-    'http://192.168.137.1:3002'
-  ]
+  ALLOWED_ORIGINS: process.env.FRONTEND_URLS 
+    ? process.env.FRONTEND_URLS.split(',')
+    : [
+        'http://localhost:3001',
+        'http://localhost:3002',
+        'http://127.0.0.1:3001',
+        'http://127.0.0.1:3002',
+        'http://192.168.137.1:3001',
+        'http://192.168.137.1:3002'
+      ]
 };
 
 // Validate critical environment variables
