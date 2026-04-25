@@ -181,7 +181,7 @@ export default function Onboarding() {
                 }
                 else {
                     // Merchant redirection via callback bridge to sync token to port 3002
-                    const callbackUrl = `${process.env.NEXT_PUBLIC_MERCHANT_PORTAL_URL}/auth-callback?token=${signUpData.token}&role=merchant&userId=${signUpData.userId}&name=${encodeURIComponent(farmer.name)}`;
+                    const callbackUrl = `${process.env.NEXT_PUBLIC_MERCHANT_PORTAL_URL}/auth-callback?token=${signUpData.token}&role=merchant&userId=${signUpData.userId}&name=${encodeURIComponent(signUpData.name)}`;
                     console.log("[Onboarding] Redirecting to Merchant Portal:", callbackUrl);
                     window.location.href = callbackUrl;
                 }
