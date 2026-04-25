@@ -29,10 +29,9 @@ export default function MerchantLayout({ children }: { children: React.ReactNode
   const [sideOpen, setSideOpen] = useState(false);
 
   useEffect(() => {
-    // Validate session client-side as second layer
-    const token = localStorage.getItem("krishi_token");
+    // Validate session client-side based on user context
     const user  = localStorage.getItem("krishi_user");
-    if (!token || !user) {
+    if (!user) {
       window.location.href = "http://localhost:3001/login";
       return;
     }
@@ -49,7 +48,6 @@ export default function MerchantLayout({ children }: { children: React.ReactNode
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem("krishi_token");
     localStorage.removeItem("krishi_user");
     fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/logout`, {
       method: "POST", credentials: "include",

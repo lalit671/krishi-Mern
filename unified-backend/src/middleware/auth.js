@@ -4,13 +4,9 @@ const config = require('../config/env');
 const SECRET = config.JWT_SECRET;
 
 /**
- * Extracts JWT from Authorization header (Bearer) or signed HTTP-only cookie.
+ * Extracts JWT strictly from signed HTTP-only cookie.
  */
 function extractToken(req) {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    return authHeader.split(' ')[1];
-  }
   if (req.cookies && req.cookies.krishi_token) {
     return req.cookies.krishi_token;
   }

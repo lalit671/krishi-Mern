@@ -18,7 +18,7 @@ class MarketplaceService {
     const cachedData = cacheService.get(cacheKey);
     if (cachedData) return cachedData;
 
-    let sql = 'SELECT id, farmer_id, title, crop_type as category, price_per_kg as price, quantity_kg as stock, location, image, quality_grade, status, target_buyer, merchant_id, upi_id, bank_account, ifsc_code, created_at, updated_at FROM listings WHERE quantity_kg > 0';
+    let sql = 'SELECT id, farmer_id, title, crop_type as category, price_per_kg as price, quantity_kg as stock, location, image, quality_grade, status, target_buyer, merchant_id, upi_id, bank_account, ifsc_code, created_at FROM listings WHERE quantity_kg > 0';
     const params = [];
     
     if (category && category !== 'All') {

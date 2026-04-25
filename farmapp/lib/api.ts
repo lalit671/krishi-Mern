@@ -15,8 +15,7 @@ function clearSession() {
 }
 
 /**
- * Authenticated fetch — attaches JWT from localStorage as Bearer token
- * and includes credentials (cookies) for HTTP-only cookie support.
+ * Authenticated fetch — strictly relies on credentials (cookies) for HTTP-only cookie support.
  *
  * - 401 → session expired/invalid → clears storage and redirects to /login
  * - 403 → authenticated but forbidden → redirects to /unauthorized
@@ -25,7 +24,6 @@ export async function authFetch(
   url: string,
   options: RequestInit = {},
 ): Promise<Response> {
-  const token = getToken();
   const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:4000";
   const fullUrl = url.startsWith("http") ? url : `${baseUrl}${url}`;
 
@@ -34,7 +32,6 @@ export async function authFetch(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string> | undefined),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
   try {

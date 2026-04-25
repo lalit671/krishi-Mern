@@ -86,6 +86,7 @@ export default function Onboarding() {
                 const signUpRes = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/signup`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
+                    credentials: "include",
                     body: JSON.stringify({
                         name: farmer.name,
                         mobile: farmer.mobile,
@@ -115,9 +116,9 @@ export default function Onboarding() {
                 const farmerSync = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/farmers`, {
                     method: "POST",
                     headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${signUpData.token}`
+                        "Content-Type": "application/json"
                     },
+                    credentials: "include",
                     body: JSON.stringify({
                         id: signUpData.userId,
                         name: farmer.name,
@@ -138,9 +139,9 @@ export default function Onboarding() {
                 const farmSync = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/farms`, {
                     method: "POST",
                     headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${signUpData.token}`
+                        "Content-Type": "application/json"
                     },
+                    credentials: "include",
                     body: JSON.stringify({
                         farmerId: farmerProfileId,
                         landSize: farm.size,
@@ -167,8 +168,7 @@ export default function Onboarding() {
                     name: farmer.name
                 });
 
-                // Ensure the middleware on port 3001 sees the token
-                document.cookie = `krishi_token=${signUpData.token}; path=/; max-age=${7 * 24 * 60 * 60}; sameSite=lax`;
+                // The backend has already securely set the HTTP-only cookie during signup.
 
                 if (role === 'farmer') {
                     localStorage.setItem("activeFarmerId", signUpData.userId);

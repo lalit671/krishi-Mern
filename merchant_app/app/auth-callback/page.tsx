@@ -17,17 +17,13 @@ function AuthCallbackInner() {
     const userId = searchParams.get('userId');
     const name = searchParams.get('name');
 
-    if (token && role === 'merchant') {
-      localStorage.setItem('krishi_token', token);
+    if (role === 'merchant') {
       localStorage.setItem('krishi_user', JSON.stringify({
         userId,
         mobile: '',
         name,
         role
       }));
-
-      // Set the cookie so the middleware accepts the session
-      document.cookie = `krishi_token=${token}; path=/; max-age=${7 * 24 * 60 * 60}; sameSite=lax`;
 
       router.replace('/merchant/dashboard');
     } else {

@@ -37,7 +37,7 @@ const corsOptions = {
 
     // In development, allow any origin
     if (config.NODE_ENV !== 'production') {
-      return callback(null, origin);
+      return callback(null, true);
     }
 
     // In production, check whitelist
@@ -140,8 +140,8 @@ app.use('/api/ml', mlRoutes);
 // 404 Handler
 // ═══════════════════════════════════════════════════════════════════════════
 app.use((req, res) => {
-  res.status(404).json({ 
-    error: 'Route not found', 
+  res.status(404).json({
+    error: 'Route not found',
     path: req.path,
     method: req.method
   });
@@ -153,11 +153,11 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
   console.error('[Error]', err.message);
   console.error('[Stack]', err.stack);
-  
+
   if (err.message?.startsWith('CORS')) {
     return res.status(403).json({ error: err.message });
   }
-  
+
   res.status(500).json({
     error: 'Internal Server Error',
     message: config.NODE_ENV === 'development' ? err.message : undefined,
