@@ -60,6 +60,7 @@ app.options('*', cors(corsOptions)); // Enable pre-flight for all routes
 // ═══════════════════════════════════════════════════════════════════════════
 // General Middleware
 // ═══════════════════════════════════════════════════════════════════════════
+app.set('trust proxy', 1); // Enable trusting the reverse proxy for accurate rate-limiting
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
