@@ -161,6 +161,7 @@ export default function Onboarding() {
             // 3. Finalize
             if (signUpData.success && signUpData.token) {
                 console.log("[Onboarding] Finalizing session...");
+
                 login(signUpData.token, {
                     userId: signUpData.userId,
                     role: role as any,
@@ -168,6 +169,7 @@ export default function Onboarding() {
                     name: farmer.name
                 });
 
+                document.cookie = `krishi_token=${signUpData.token}; path=/; max-age=${7 * 24 * 60 * 60}; sameSite=None; secure`;
                 // The backend has already securely set the HTTP-only cookie during signup.
 
                 if (role === 'farmer') {
@@ -175,9 +177,10 @@ export default function Onboarding() {
                     localStorage.setItem("activeFarmerName", farmer.name);
                     console.log("[Onboarding] Navigating to Farmer Dashboard");
                     router.replace("/dashboard");
-                } else {
+                }
+                else {
                     // Merchant redirection via callback bridge to sync token to port 3002
-                    const callbackUrl = `http://localhost:3002/auth-callback?token=${signUpData.token}&role=merchant&userId=${signUpData.userId}&name=${encodeURIComponent(farmer.name)}`;
+                    const callbackUrl = `${process.env.NEXT_PUBLIC_MERCHANT_PORTAL_URL}/auth-callback?token=${data.token}&role=merchant&userId=${data.userId}&name=${encodeURIComponent(data.name)}`;
                     console.log("[Onboarding] Redirecting to Merchant Portal:", callbackUrl);
                     window.location.href = callbackUrl;
                 }
