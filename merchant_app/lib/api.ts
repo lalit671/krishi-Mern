@@ -4,23 +4,43 @@ export async function authFetch(url: string, options: RequestInit = {}): Promise
     ...(options.headers as Record<string, string>),
   };
 
-  const res = await fetch(url, { ...options, headers, credentials: 'include' });
+  const res = await fetch(url, {
+    ...options, headers, credentials: 'include',
+
+  });
+
+  const farmerAppUrl = process.env.NEXT_PUBLIC_FARMER_PORTAL_URL;
+  if (!farmerAppUrl) {
+    console.error('NEXT_PUBLIC_FARMER_PORTAL_URL is not defined');
+    return res;
+  }
 
   if (res.status === 401) {
     localStorage.removeItem('krishi_user');
-    window.location.href = 'http://localhost:3001/login';
+    if (typeof window !== "undefined" && !window.location.pathname.includes('/login')) {
+      window.location.href = `${farmerAppUrl}/login`;
+    }
   }
   if (res.status === 403) {
-    window.location.href = 'http://localhost:3001/unauthorized';
+    if (typeof window !== "undefined" && !window.location.pathname.includes('/unauthorized')) {
+      window.location.href = `${farmerAppUrl}/unauthorized`;
+    }
   }
   return res;
 }
 
 export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await authFetch(url, options);
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(err.error ?? `Request failed: ${res.status}`);
+  let data: any = null;
+  try {
+    data = await res.json();
   }
-  return res.json() as Promise<T>;
+  catch (err) {
+    data = null;
+  }
+
+  if (!res.ok) {
+    throw new Error(data?.error ?? `Request failed: ${res.status}`);
+  }
+  return data as T;
 }

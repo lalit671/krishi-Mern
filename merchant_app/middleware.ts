@@ -26,14 +26,16 @@ export async function middleware(req: NextRequest) {
     console.log('[Middleware] No token found in cookies or headers');
   }
 
+  const farmerAppUrl = process.env.NEXT_PUBLIC_FARMER_PORTAL_URL || 'http://localhost:3001';
+
   // Not authenticated → redirect to farmer login
   if (!role) {
-    return NextResponse.redirect(new URL('http://localhost:3001/login'));
+    return NextResponse.redirect(new URL(`${farmerAppUrl}/login`));
   }
 
   // Authenticated but not a merchant → forbidden
   if (role !== 'merchant') {
-    return NextResponse.redirect(new URL('http://localhost:3001/unauthorized'));
+    return NextResponse.redirect(new URL(`${farmerAppUrl}/unauthorized`));
   }
 
   return NextResponse.next();

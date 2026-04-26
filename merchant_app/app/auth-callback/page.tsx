@@ -4,7 +4,7 @@ import { Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 
-const FARMER_APP_URL = process.env.NEXT_PUBLIC_FARMER_APP_URL || 'http://localhost:3001';
+const FARMER_APP_URL = process.env.NEXT_PUBLIC_FARMER_PORTAL_URL;
 
 // Inner component that uses useSearchParams — must be inside <Suspense>
 function AuthCallbackInner() {
