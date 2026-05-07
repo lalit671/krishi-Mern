@@ -25,6 +25,9 @@ function AuthCallbackInner() {
         role
       }));
 
+      // Set cookie so Edge middleware can read the token
+      document.cookie = `krishi_token=${token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=None; Secure`;
+
       router.replace('/merchant/dashboard');
     } else {
       // Use env variable instead of hard-coded localhost
