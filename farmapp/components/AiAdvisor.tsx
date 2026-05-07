@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { Bot, User, Send, Sparkles, X, Minimize2, Maximize2 } from "lucide-react";
+import { Bot, User, Send, Sparkles, X, Minimize2, Maximize2, Trash2, LogIn } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { authFetch } from "@/lib/api";
+import { useRouter } from "next/navigation";
 
 interface Message {
   role: "bot" | "user";
@@ -11,55 +11,96 @@ interface Message {
   timestamp: Date;
 }
 
+const GUEST_LIMIT = 5;
+
+const INITIAL_MESSAGE: Message = {
+  role: "bot",
+  content: "Namaste! I am Krishi AI, your personal farm assistant. Ask me anything about your crops, soil, weather, market prices, or government schemes!",
+  timestamp: new Date(),
+};
+
 export default function AiAdvisor() {
-  const [isOpen, setIsOpen] = useState(false);
+  const router = useRouter();
+  const [isOpen, setIsOpen]           = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: "bot",
-      content: "Namaste! I am your Krishi AI Assistant. How can I help you with your crops today?",
-      timestamp: new Date(),
-    },
-  ]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [input, setInput]             = useState("");
+  const [messages, setMessages]       = useState<Message[]>([INITIAL_MESSAGE]);
+  const [isLoading, setIsLoading]     = useState(false);
+  const [guestCount, setGuestCount]   = useState(0);
+  const [isLoggedIn, setIsLoggedIn]   = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setIsLoggedIn(!!localStorage.getItem("activeFarmerId"));
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, isLoading]);
+
+  const guestLimitReached = !isLoggedIn && guestCount >= GUEST_LIMIT;
 
   const handleSend = async () => {
-    if (!input.trim() || isLoading) return;
+    if (!input.trim() || isLoading || guestLimitReached) return;
 
-    const userMsg: Message = { role: "user", content: input, timestamp: new Date() };
-    setMessages((prev) => [...prev, userMsg]);
+    const userMsg: Message = { role: "user", content: input.trim(), timestamp: new Date() };
+    const updatedMessages = [...messages, userMsg];
+    setMessages(updatedMessages);
     setInput("");
     setIsLoading(true);
 
     try {
-      const res = await authFetch("/api/ai/advisor", {
+      const farmerId = typeof window !== "undefined" ? localStorage.getItem("activeFarmerId") : null;
+
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/ai/chat`, {
         method: "POST",
-        body: JSON.stringify({ prompt: input }),
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          farmerId,
+          messages: updatedMessages.slice(1).map(m => ({ role: m.role, content: m.content }))
+        })
       });
+
       const data = await res.json();
-      
-      const botMsg: Message = {
+
+      if (res.status === 429 || data.error === 'GUEST_LIMIT_REACHED') {
+        setGuestCount(GUEST_LIMIT);
+        setMessages(prev => [...prev, {
+          role: "bot",
+          content: "You've used all 5 free messages. Login to get unlimited personalized farm advice! 🌱",
+          timestamp: new Date()
+        }]);
+        return;
+      }
+
+      if (data.isGuest) {
+        setGuestCount(GUEST_LIMIT - (data.remaining ?? 0));
+      }
+
+      setMessages(prev => [...prev, {
         role: "bot",
-        content: data.response || "I'm processing your request. Based on typical patterns, I recommend checking your soil moisture levels after the recent heatwave.",
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, botMsg]);
-    } catch (error) {
-      setMessages((prev) => [
-        ...prev,
-        { role: "bot", content: "Apologies, I'm having trouble connecting to the field sensors. Please try again in a moment.", timestamp: new Date() },
-      ]);
+        content: data.response || "I'm having trouble responding right now. Please try again.",
+        timestamp: new Date()
+      }]);
+    } catch {
+      setMessages(prev => [...prev, {
+        role: "bot",
+        content: "Connection issue. Please check your internet and try again.",
+        timestamp: new Date()
+      }]);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleClear = () => {
+    setMessages([INITIAL_MESSAGE]);
+    if (!isLoggedIn) setGuestCount(0);
   };
 
   return (
@@ -89,30 +130,29 @@ export default function AiAdvisor() {
             }`}
           >
             {/* Header */}
-            <div className="bg-[#242a3a] p-4 flex items-center justify-between border-b border-[#3c4a42]/30">
+            <div className="bg-[#242a3a] p-4 flex items-center justify-between border-b border-[#3c4a42]/30 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="bg-[#4edea3]/20 p-2 rounded-lg">
                   <Sparkles className="w-5 h-5 text-[#4edea3]" />
                 </div>
                 <div>
-                  <h3 className="text-white font-bold text-sm">Agri-Advisor AI</h3>
+                  <h3 className="text-white font-bold text-sm">Krishi AI Advisor</h3>
                   <div className="flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
-                    <span className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Online</span>
+                    <span className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">
+                      {isLoggedIn ? "Full Access" : `${GUEST_LIMIT - guestCount} free messages left`}
+                    </span>
                   </div>
                 </div>
               </div>
               <div className="flex items-center gap-1">
-                <button 
-                  onClick={() => setIsMinimized(!isMinimized)}
-                  className="p-2 hover:bg-white/5 rounded-lg text-zinc-400"
-                >
+                <button onClick={handleClear} title="Clear chat" className="p-2 hover:bg-white/5 rounded-lg text-zinc-400 hover:text-red-400 transition-colors">
+                  <Trash2 size={15} />
+                </button>
+                <button onClick={() => setIsMinimized(!isMinimized)} className="p-2 hover:bg-white/5 rounded-lg text-zinc-400">
                   {isMinimized ? <Maximize2 size={16} /> : <Minimize2 size={16} />}
                 </button>
-                <button 
-                  onClick={() => setIsOpen(false)}
-                  className="p-2 hover:bg-white/5 rounded-lg text-zinc-400"
-                >
+                <button onClick={() => setIsOpen(false)} className="p-2 hover:bg-white/5 rounded-lg text-zinc-400">
                   <X size={18} />
                 </button>
               </div>
@@ -121,21 +161,21 @@ export default function AiAdvisor() {
             {!isMinimized && (
               <>
                 {/* Messages */}
-                <div 
-                  ref={scrollRef}
-                  className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-[#3c4a42]"
-                >
+                <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-[#3c4a42]">
                   {messages.map((msg, i) => (
                     <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                      <div className={`max-w-[85%] flex gap-3 ${msg.role === "user" ? "flex-row-reverse" : ""}`}>
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      <div className={`max-w-[85%] flex gap-2 ${msg.role === "user" ? "flex-row-reverse" : ""}`}>
+                        <div className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-1 ${
                           msg.role === "user" ? "bg-[#0566d9]/20" : "bg-[#4edea3]/20"
                         }`}>
-                          {msg.role === "user" ? <User size={14} className="text-[#0566d9]" /> : <Bot size={14} className="text-[#4edea3]" />}
+                          {msg.role === "user"
+                            ? <User size={13} className="text-[#0566d9]" />
+                            : <Bot size={13} className="text-[#4edea3]" />
+                          }
                         </div>
-                        <div className={`rounded-2xl p-3 text-sm leading-relaxed ${
-                          msg.role === "user" 
-                            ? "bg-[#0566d9] text-white rounded-tr-none shadow-lg" 
+                        <div className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${
+                          msg.role === "user"
+                            ? "bg-[#0566d9] text-white rounded-tr-none shadow-lg"
                             : "bg-[#242a3a] text-zinc-300 rounded-tl-none border border-white/5"
                         }`}>
                           {msg.content}
@@ -143,10 +183,11 @@ export default function AiAdvisor() {
                       </div>
                     </div>
                   ))}
+
                   {isLoading && (
                     <div className="flex justify-start">
-                      <div className="bg-[#242a3a] rounded-2xl rounded-tl-none p-3 border border-white/5">
-                        <div className="flex gap-1">
+                      <div className="bg-[#242a3a] rounded-2xl rounded-tl-none px-4 py-3 border border-white/5">
+                        <div className="flex gap-1 items-center">
                           <span className="w-1.5 h-1.5 bg-[#4edea3] rounded-full animate-bounce" />
                           <span className="w-1.5 h-1.5 bg-[#4edea3] rounded-full animate-bounce [animation-delay:0.2s]" />
                           <span className="w-1.5 h-1.5 bg-[#4edea3] rounded-full animate-bounce [animation-delay:0.4s]" />
@@ -156,26 +197,46 @@ export default function AiAdvisor() {
                   )}
                 </div>
 
-                {/* Input */}
-                <div className="p-4 bg-[#151b2b] border-t border-[#3c4a42]/30">
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      onKeyPress={(e) => e.key === "Enter" && handleSend()}
-                      placeholder="Ask about crops, weather, or soil..."
-                      className="w-full bg-[#242a3a] border border-[#3c4a42]/50 rounded-xl py-3 pl-4 pr-12 text-sm text-white focus:outline-none focus:border-[#4edea3] transition-all"
-                    />
-                    <button
-                      onClick={handleSend}
-                      disabled={isLoading || !input.trim()}
-                      className="absolute right-2 top-1.5 bottom-1.5 bg-[#4edea3] text-[#0d1322] p-2 rounded-lg hover:bg-[#4edea3]/90 disabled:opacity-50 transition-all"
-                    >
-                      <Send size={16} />
-                    </button>
+                {/* Guest limit wall */}
+                {guestLimitReached ? (
+                  <div className="p-4 border-t border-[#3c4a42]/30 bg-[#0d1322] shrink-0">
+                    <div className="bg-gradient-to-r from-[#10b981]/10 to-[#0566d9]/10 border border-[#10b981]/30 rounded-xl p-4 text-center">
+                      <Sparkles className="w-6 h-6 text-[#4edea3] mx-auto mb-2" />
+                      <p className="text-white font-bold text-sm mb-1">Free limit reached</p>
+                      <p className="text-zinc-400 text-xs mb-3">Login for unlimited personalized advice based on your farm profile</p>
+                      <button
+                        onClick={() => router.push('/login')}
+                        className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-[#4edea3] to-[#10b981] text-[#002113] font-bold text-sm py-2.5 rounded-xl hover:brightness-110 transition-all"
+                      >
+                        <LogIn size={15} /> Login for Full Access
+                      </button>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  /* Input */
+                  <div className="p-4 bg-[#151b2b] border-t border-[#3c4a42]/30 shrink-0">
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && handleSend()}
+                        placeholder="Ask about crops, weather, schemes..."
+                        className="w-full bg-[#242a3a] border border-[#3c4a42]/50 rounded-xl py-3 pl-4 pr-12 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-[#4edea3] transition-all"
+                      />
+                      <button
+                        onClick={handleSend}
+                        disabled={isLoading || !input.trim()}
+                        className="absolute right-2 top-1.5 bottom-1.5 bg-[#4edea3] text-[#0d1322] px-3 rounded-lg hover:bg-[#4edea3]/90 disabled:opacity-40 transition-all"
+                      >
+                        <Send size={15} />
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-zinc-600 text-center mt-2">
+                      {isLoggedIn ? "Powered by Krishi AI · Context-aware" : `${GUEST_LIMIT - guestCount} of ${GUEST_LIMIT} free messages remaining`}
+                    </p>
+                  </div>
+                )}
               </>
             )}
           </motion.div>

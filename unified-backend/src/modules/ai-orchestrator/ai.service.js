@@ -1,15 +1,15 @@
 const mlClient = require('../../utils/httpClient');
+const axios = require('axios');
+const db = require('../../config/database');
+
+const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const OPENROUTER_MODEL = 'openai/gpt-4o-mini';
 
 class AIService {
   /**
    * Invoke AI service
    */
   async invoke(serviceName, data) {
-    // Internal advisor service (rule-based)
-    if (serviceName === 'advisor') {
-      return this.getAdvisorResponse(data.prompt);
-    }
-
     // External ML Engine services
     const serviceEndpoints = {
       vision: '/predict/disease',
@@ -27,13 +27,11 @@ class AIService {
     try {
       let response;
       if (serviceName === 'suitability') {
-        // Suitability uses GET with query params
         const params = new URLSearchParams(data).toString();
         response = await mlClient.get(`${endpoint}?${params}`);
       } else {
         response = await mlClient.post(endpoint, data);
       }
-      
       return response.data;
     } catch (error) {
       console.error(`[AI Orchestrator] Error invoking ${serviceName}:`, error.message);
@@ -42,23 +40,128 @@ class AIService {
   }
 
   /**
-   * Internal AI advisor (rule-based responses)
+   * Fetch farmer context from DB
    */
-  getAdvisorResponse(prompt) {
-    const lowerPrompt = (prompt || '').toLowerCase();
-    let advisorResponse = "I'm analyzing your request. Could you specify which crop you are concerned about?";
+  async getFarmerContext(farmerId) {
+    if (!farmerId) return null;
+    try {
+      const farmerRes = await db.query(
+        'SELECT name, village, primary_crop FROM farmers WHERE id = $1',
+        [farmerId]
+      );
+      const farmRes = await db.query(
+        'SELECT land_size, land_unit, soil_type, primary_crop, location FROM farms WHERE farmer_id = $1 LIMIT 1',
+        [farmerId]
+      );
+      const taskRes = await db.query(
+        `SELECT task, category, status, due_date FROM tasks 
+         WHERE farmer_id = $1 AND status = 'Pending' 
+         ORDER BY due_date ASC LIMIT 5`,
+        [farmerId]
+      );
 
-    if (lowerPrompt.includes('wheat')) {
-      advisorResponse = "For Wheat, ensure the soil moisture is maintained at 60-70%. We've noticed a slight temperature rise; consider increasing irrigation frequency this week.";
-    } else if (lowerPrompt.includes('disease') || lowerPrompt.includes('yellow')) {
-      advisorResponse = "Yellowing leaves can indicate Nitrogen deficiency or early Rust. I recommend taking a photo using our AI Scanner for a precise diagnosis.";
-    } else if (lowerPrompt.includes('weather') || lowerPrompt.includes('rain')) {
-      advisorResponse = "Our atmospheric data suggests moderate rain in the next 48 hours. Postpone any fertilizer application to avoid runoff.";
-    } else if (lowerPrompt.includes('market') || lowerPrompt.includes('price')) {
-      advisorResponse = "Market trends show a 5% increase in grain prices in your region. It might be a good time to list your surplus in our Marketplace.";
+      return {
+        farmer: farmerRes.rows[0] || null,
+        farm: farmRes.rows[0] || null,
+        pendingTasks: taskRes.rows || []
+      };
+    } catch (err) {
+      console.error('[AI Chat] Failed to fetch farmer context:', err.message);
+      return null;
+    }
+  }
+
+  /**
+   * Build system prompt with farmer context
+   */
+  buildSystemPrompt(context) {
+    let systemPrompt = `You are Krishi AI, an expert agricultural assistant for Indian farmers on the Krishi 2.0 platform. 
+You help farmers with crop advice, disease identification, weather-based decisions, government schemes, marketplace pricing, and farm management.
+Always respond in a friendly, practical tone. Keep responses concise and actionable.
+If the farmer writes in Hindi or a regional language, respond in the same language.`;
+
+    if (context) {
+      const { farmer, farm, pendingTasks } = context;
+
+      if (farmer) {
+        systemPrompt += `\n\nFarmer Profile:
+- Name: ${farmer.name}
+- Village: ${farmer.village || 'Not specified'}
+- Primary Crop: ${farmer.primary_crop || 'Not specified'}`;
+      }
+
+      if (farm) {
+        systemPrompt += `\n\nFarm Details:
+- Land Size: ${farm.land_size} ${farm.land_unit}
+- Soil Type: ${farm.soil_type}
+- Primary Crop: ${farm.primary_crop || 'Not specified'}`;
+
+        if (farm.location) {
+          try {
+            const loc = typeof farm.location === 'string' ? JSON.parse(farm.location) : farm.location;
+            if (loc.lat && loc.lon) {
+              systemPrompt += `\n- Location: Lat ${loc.lat}, Lon ${loc.lon}`;
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (pendingTasks && pendingTasks.length > 0) {
+        systemPrompt += `\n\nUpcoming Farm Tasks:`;
+        pendingTasks.forEach(t => {
+          const due = new Date(t.due_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+          systemPrompt += `\n- ${t.task} (${t.category}) — Due: ${due}`;
+        });
+      }
+
+      systemPrompt += `\n\nUse this context to give personalized advice. If asked about something outside agriculture, politely redirect to farming topics.`;
     }
 
-    return { response: advisorResponse };
+    return systemPrompt;
+  }
+
+  /**
+   * Context-aware chat using OpenRouter
+   */
+  async chat(farmerId, messages) {
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) throw new Error('OpenRouter API key not configured');
+
+    // Fetch farmer context
+    const context = await this.getFarmerContext(farmerId);
+    const systemPrompt = this.buildSystemPrompt(context);
+
+    // Build messages array for OpenRouter
+    const chatMessages = [
+      { role: 'system', content: systemPrompt },
+      ...messages.map(m => ({ role: m.role === 'bot' ? 'assistant' : 'user', content: m.content }))
+    ];
+
+    console.log(`[AI Chat] Sending ${chatMessages.length} messages to OpenRouter for farmer: ${farmerId}`);
+
+    const response = await axios.post(
+      OPENROUTER_API_URL,
+      {
+        model: OPENROUTER_MODEL,
+        messages: chatMessages,
+        max_tokens: 500,
+        temperature: 0.7
+      },
+      {
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://krishi-2-0.vercel.app',
+          'X-Title': 'Krishi 2.0'
+        },
+        timeout: 30000
+      }
+    );
+
+    const reply = response.data.choices?.[0]?.message?.content;
+    if (!reply) throw new Error('Empty response from OpenRouter');
+
+    return { response: reply };
   }
 }
 

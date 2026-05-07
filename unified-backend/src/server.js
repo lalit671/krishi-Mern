@@ -94,6 +94,7 @@ const PUBLIC_API_PATHS = [
   { url: '/api/schemes/health', methods: ['GET'] },
   { url: '/api/farmers/health', methods: ['GET'] },
   { url: '/api/ai/health', methods: ['GET'] },
+  { url: '/api/ai/chat', methods: ['POST'] }, // Auth handled inside controller (guest limit vs full access)
   { url: '/api/field/health', methods: ['GET'] },
   { url: '/api/ml/health', methods: ['GET'] },
   { url: '/api/ml/predict', methods: ['GET'] },
