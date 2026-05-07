@@ -619,75 +619,89 @@ export default function Dashboard() {
     );
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const fileObj = URL.createObjectURL(e.target.files[0]);
-      setScannerActive(true);
-      setScannerResult(null);
+  const DISEASE_REMEDIES: Record<string, string> = {
+    "Scab": "Apply fungicide (Captan or Mancozeb) at bud break. Remove infected leaves and debris.",
+    "Black rot": "Prune infected canes. Apply copper-based fungicide. Ensure good air circulation.",
+    "Cedar rust": "Apply myclobutanil fungicide. Remove nearby cedar trees if possible.",
+    "Powdery mildew": "Apply sulfur-based fungicide. Improve air circulation and avoid overhead watering.",
+    "Gray leaf spot": "Apply strobilurin fungicide. Rotate crops and use resistant varieties.",
+    "Common rust": "Apply fungicide at first sign. Use rust-resistant hybrid seeds next season.",
+    "Northern Leaf Blight": "Apply fungicide (azoxystrobin). Rotate crops and till infected residue.",
+    "Esca (Black Measles)": "No cure available. Remove infected vines. Protect pruning wounds.",
+    "Leaf blight": "Apply copper fungicide. Remove infected leaves. Avoid overhead irrigation.",
+    "Haunglongbing (Citrus greening)": "No cure. Remove infected trees immediately to prevent spread.",
+    "Bacterial spot": "Apply copper bactericide. Avoid working with wet plants. Use resistant varieties.",
+    "Early blight": "Apply chlorothalonil fungicide. Ensure proper plant spacing and crop rotation.",
+    "Late blight": "Apply copper-based fungicide immediately. Destroy infected foliage to prevent spread.",
+    "Leaf Mold": "Improve ventilation. Apply fungicide (chlorothalonil). Reduce humidity.",
+    "Septoria leaf spot": "Remove infected leaves. Apply mancozeb fungicide. Avoid overhead watering.",
+    "Spider mites": "Apply miticide or neem oil. Increase humidity. Remove heavily infested leaves.",
+    "Target Spot": "Apply fungicide (azoxystrobin). Improve air circulation. Rotate crops.",
+    "Yellow Leaf Curl Virus": "Control whitefly vectors with insecticide. Remove infected plants immediately.",
+    "Mosaic virus": "No cure. Remove infected plants. Control aphid vectors. Use virus-free seeds.",
+    "Leaf scorch": "Apply fungicide. Remove infected leaves. Avoid overhead irrigation.",
+    "Healthy": "No diseases detected. Maintain current watering and nutrient schedule.",
+  };
 
-      const file = e.target.files[0];
-      const fileName = file.name.toLowerCase();
+  const getRemedy = (diagnosis: string): string => {
+    for (const [key, remedy] of Object.entries(DISEASE_REMEDIES)) {
+      if (diagnosis.toLowerCase().includes(key.toLowerCase())) return remedy;
+    }
+    return "Consult your local Krishi Kendra for a detailed treatment plan.";
+  };
 
-      const diseases = [
-        {
-          name: "Early Blight",
-          remedy:
-            "Recommend immediate fungicide (Chlorothalonil) application. Ensure proper plant spacing.",
-        },
-        {
-          name: "Powdery Mildew",
-          remedy:
-            "Apply Sulfur-based fungicides and prune infected areas immediately.",
-        },
-        {
-          name: "Leaf Rust",
-          remedy:
-            "Use systemic fungicides and check for secondary host plants.",
-        },
-        {
-          name: "Nitrogen Deficiency",
-          remedy: "Add Nitrogen-rich urea or balanced NPK 19-19-19 fertilizer.",
-        },
-        {
-          name: "Late Blight",
-          remedy:
-            "Apply copper-based fungicides. Destroy infected foliage to prevent spread.",
-        },
-      ];
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0) return;
 
-      // Only include "Healthy" if the filename suggests it or by 5% chance
-      let resultDisease;
-      if (fileName.includes("healthy") || fileName.includes("good")) {
-        resultDisease = {
-          name: "Healthy Plant",
-          remedy:
-            "No diseases detected. Maintain current watering and nutrient schedule.",
+    const file = e.target.files[0];
+    const fileObj = URL.createObjectURL(file);
+    setScannerActive(true);
+    setScannerResult(null);
+
+    try {
+      // Convert image to base64
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result as string;
+          // Strip the data:image/...;base64, prefix
+          resolve(result.split(',')[1]);
         };
-      } else {
-        // High probability of disease for manual uploads
-        const weights = [3, 2, 2, 2, 1]; // Early Blight is common
-        if (Math.random() < 0.05) {
-          resultDisease = {
-            name: "Healthy Plant",
-            remedy:
-              "No diseases detected. Maintain current watering and nutrient schedule.",
-          };
-        } else {
-          resultDisease = diseases[Math.floor(Math.random() * diseases.length)];
-        }
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      // Call real ML endpoint via backend
+      const res = await authFetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/ai/invoke/vision`, {
+        method: 'POST',
+        body: JSON.stringify({ image_base64: base64 })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || data.error) {
+        throw new Error(data.error || 'ML engine unavailable');
       }
 
-      const confidence = (Math.random() * 8 + 91).toFixed(1);
+      const diagnosis: string = data.diagnosis || 'Unknown';
+      const confidence: string = String(data.confidence ?? 0);
 
-      setTimeout(() => {
-        setScannerActive(false);
-        setScannerResult({
-          image: fileObj,
-          disease: resultDisease.name,
-          confidence: confidence,
-          remedy: resultDisease.remedy,
-        });
-      }, 4000);
+      setScannerResult({
+        image: fileObj,
+        disease: diagnosis,
+        confidence: confidence,
+        remedy: getRemedy(diagnosis),
+      });
+    } catch (err: any) {
+      console.error('[Scanner] ML prediction failed:', err.message);
+      setScannerResult({
+        image: fileObj,
+        disease: 'Analysis Failed',
+        confidence: '0',
+        remedy: `Could not connect to ML engine: ${err.message}. Please try again or check your connection.`,
+      });
+    } finally {
+      setScannerActive(false);
     }
   };
 

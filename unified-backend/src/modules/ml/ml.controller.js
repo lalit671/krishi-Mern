@@ -13,7 +13,11 @@ class MLController {
       res.json(result);
     } catch (err) {
       console.error('[ML Controller] Error:', err.message);
-      res.status(500).json({ error: err.message });
+      res.status(503).json({ 
+        error: 'ML service temporarily unavailable',
+        message: err.message,
+        mlServiceStatus: 'offline'
+      });
     }
   }
 
