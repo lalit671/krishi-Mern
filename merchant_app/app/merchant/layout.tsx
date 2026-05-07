@@ -28,30 +28,33 @@ export default function MerchantLayout({ children }: { children: React.ReactNode
   const [name, setName]       = useState("Merchant");
   const [sideOpen, setSideOpen] = useState(false);
 
+  const FARMER_APP_URL = process.env.NEXT_PUBLIC_FARMER_PORTAL_URL || 'http://localhost:3001';
+
   useEffect(() => {
     // Validate session client-side based on user context
     const user  = localStorage.getItem("krishi_user");
     if (!user) {
-      window.location.href = "http://localhost:3001/login";
+      window.location.href = `${FARMER_APP_URL}/login`;
       return;
     }
     try {
       const parsed = JSON.parse(user);
       if (parsed.role !== "merchant") {
-        window.location.href = "http://localhost:3001/unauthorized";
+        window.location.href = `${FARMER_APP_URL}/unauthorized`;
         return;
       }
       setName(parsed.name || "Merchant");
     } catch {
-      window.location.href = "http://localhost:3001/login";
+      window.location.href = `${FARMER_APP_URL}/login`;
     }
-  }, []);
+  }, [FARMER_APP_URL]);
 
   const handleLogout = () => {
+    const FARMER_APP_URL = process.env.NEXT_PUBLIC_FARMER_PORTAL_URL || 'http://localhost:3001';
     localStorage.removeItem("krishi_user");
     fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/logout`, {
       method: "POST", credentials: "include",
-    }).finally(() => { window.location.href = "http://localhost:3001/login"; });
+    }).finally(() => { window.location.href = `${FARMER_APP_URL}/login`; });
   };
 
   const Sidebar = () => (
