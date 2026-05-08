@@ -40,7 +40,7 @@ export default function MerchantLayout({ children }: { children: React.ReactNode
     try {
       const parsed = JSON.parse(user);
       if (parsed.role !== "merchant") {
-        window.location.href = `${FARMER_APP_URL}/unauthorized`;
+        window.location.href = `${FARMER_APP_URL}/login`;
         return;
       }
       setName(parsed.name || "Merchant");
@@ -52,7 +52,7 @@ export default function MerchantLayout({ children }: { children: React.ReactNode
   const handleLogout = () => {
     const FARMER_APP_URL = process.env.NEXT_PUBLIC_FARMER_PORTAL_URL || 'http://localhost:3001';
     localStorage.removeItem("krishi_user");
-    fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/logout`, {
+    fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/api/auth/logout`, {
       method: "POST", credentials: "include",
     }).finally(() => { window.location.href = `${FARMER_APP_URL}/login`; });
   };

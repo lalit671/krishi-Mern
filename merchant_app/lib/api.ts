@@ -9,21 +9,12 @@ export async function authFetch(url: string, options: RequestInit = {}): Promise
 
   });
 
-  const farmerAppUrl = process.env.NEXT_PUBLIC_FARMER_PORTAL_URL;
-  if (!farmerAppUrl) {
-    console.error('NEXT_PUBLIC_FARMER_PORTAL_URL is not defined');
-    return res;
-  }
+  const farmerAppUrl = process.env.NEXT_PUBLIC_FARMER_PORTAL_URL || 'http://localhost:3001';
 
-  if (res.status === 401) {
+  if (res.status === 401 || res.status === 403) {
     localStorage.removeItem('krishi_user');
     if (typeof window !== "undefined" && !window.location.pathname.includes('/login')) {
       window.location.href = `${farmerAppUrl}/login`;
-    }
-  }
-  if (res.status === 403) {
-    if (typeof window !== "undefined" && !window.location.pathname.includes('/unauthorized')) {
-      window.location.href = `${farmerAppUrl}/unauthorized`;
     }
   }
   return res;

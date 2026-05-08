@@ -52,11 +52,91 @@ class MarketplaceService {
    */
   async getBuyerOrders(buyerId) {
     const merchantDb = db.getDb('merchant');
-    const result = await merchantDb.query(
-      'SELECT * FROM orders WHERE buyer_id = $1 ORDER BY created_at DESC',
-      [buyerId]
-    );
-    return result.rows;
+    
+    try {
+      // Check if sub_orders table exists
+      const tableCheck = await merchantDb.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables 
+          WHERE table_name = 'sub_orders'
+        )
+      `);
+      
+      const subOrdersExists = tableCheck.rows[0].exists;
+      
+      if (!subOrdersExists) {
+        // Fallback to old orders table if sub_orders doesn't exist
+        console.warn('[Marketplace] sub_orders table does not exist, using legacy orders table');
+        const result = await merchantDb.query(
+          'SELECT * FROM orders WHERE buyer_id = $1 ORDER BY created_at DESC',
+          [buyerId]
+        );
+        return result.rows;
+      }
+      
+      // Query sub_orders with enriched data
+      const result = await merchantDb.query(`
+        SELECT 
+          so.id,
+          so.order_id,
+          so.seller_id,
+          so.delivery_code,
+          so.total_amount as total_cost,
+          so.status,
+          so.tracking_history,
+          so.created_at,
+          o.payment_method,
+          o.payment_status,
+          o.upi_transaction_id,
+          o.recipient_name,
+          o.delivery_address,
+          o.pincode,
+          o.phone,
+          (
+            SELECT json_agg(
+              json_build_object(
+                'listing_id', oi.listing_id,
+                'title', l.title,
+                'price_per_kg', oi.price,
+                'quantity_kg', oi.quantity,
+                'total', oi.total,
+                'image', l.image,
+                'unit', 'kg'
+              )
+            )
+            FROM order_items oi
+            LEFT JOIN listings l ON l.id = oi.listing_id
+            WHERE oi.sub_order_id = so.id
+          ) as items
+        FROM sub_orders so
+        JOIN orders o ON o.id = so.order_id
+        WHERE o.buyer_id = $1
+        ORDER BY so.created_at DESC
+      `, [buyerId]);
+      
+      // Transform data to match frontend expectations
+      return result.rows.map(order => ({
+        id: order.id,
+        order_id: order.order_id,
+        buyer_id: buyerId,
+        items: order.items || [],
+        total_cost: parseFloat(order.total_cost || 0),
+        payment_method: order.payment_method,
+        payment_status: order.payment_status,
+        status: order.status,
+        delivery_code: order.delivery_code,
+        tracking_history: order.tracking_history || [],
+        created_at: order.created_at,
+        recipient_name: order.recipient_name,
+        delivery_address: order.delivery_address,
+        pincode: order.pincode,
+        phone: order.phone
+      }));
+    } catch (error) {
+      console.error('[Marketplace] Get buyer orders error:', error);
+      // Fallback to empty array on error
+      return [];
+    }
   }
 
   /**
@@ -198,9 +278,19 @@ class MarketplaceService {
 
         const subOrderResult = await client.query(
           `INSERT INTO sub_orders (
-            order_id, seller_id, delivery_code, total_amount
-          ) VALUES ($1, $2, $3, $4) RETURNING *`,
-          [parentOrder.id, sellerId, deliveryCode, subTotal]
+            order_id, seller_id, delivery_code, total_amount, tracking_history
+          ) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+          [
+            parentOrder.id, 
+            sellerId, 
+            deliveryCode, 
+            subTotal,
+            JSON.stringify([{
+              status: 'ordered',
+              label: 'Order Placed',
+              timestamp: new Date().toISOString()
+            }])
+          ]
         );
         const subOrder = subOrderResult.rows[0];
         subOrders.push(subOrder);
@@ -344,6 +434,16 @@ class MarketplaceService {
     const merchantDb = db.getDb('merchant');
     
     try {
+      // Check if sub_orders table exists
+      const tableCheck = await merchantDb.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables 
+          WHERE table_name = 'sub_orders'
+        )
+      `);
+      
+      const subOrdersExists = tableCheck.rows[0].exists;
+      
       let productsRes;
       try {
         productsRes = await merchantDb.query(
@@ -354,20 +454,23 @@ class MarketplaceService {
         productsRes = { rows: [] };
       }
       
-      const ordersRes = await merchantDb.query(`
-        SELECT so.id as orderId, so.created_at as createdAt, so.total_amount as totalAmount,
-               so.status, so.delivery_code as deliveryCode, o.payment_method as paymentMethod,
-               o.upi_transaction_id as paymentId
-        FROM sub_orders so
-        JOIN orders o ON o.id = so.order_id
-        WHERE so.seller_id = $1
-        ORDER BY so.created_at DESC
-      `, [merchantId]);
-      
-      const orders = ordersRes.rows.map(o => ({
-        ...o,
-        totalAmount: parseFloat(o.totalamount || 0)
-      }));
+      let orders = [];
+      if (subOrdersExists) {
+        const ordersRes = await merchantDb.query(`
+          SELECT so.id as orderId, so.created_at as createdAt, so.total_amount as totalAmount,
+                 so.status, so.delivery_code as deliveryCode, o.payment_method as paymentMethod,
+                 o.upi_transaction_id as paymentId
+          FROM sub_orders so
+          JOIN orders o ON o.id = so.order_id
+          WHERE so.seller_id = $1
+          ORDER BY so.created_at DESC
+        `, [merchantId]);
+        
+        orders = ordersRes.rows.map(o => ({
+          ...o,
+          totalAmount: parseFloat(o.totalamount || 0)
+        }));
+      }
       
       const totalOrders = orders.length;
       const pendingOrders = orders.filter(o => ['ordered', 'processing'].includes(o.status)).length;
@@ -411,6 +514,21 @@ class MarketplaceService {
     const merchantDb = db.getDb('merchant');
     
     try {
+      // Check if sub_orders table exists
+      const tableCheck = await merchantDb.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables 
+          WHERE table_name = 'sub_orders'
+        )
+      `);
+      
+      const subOrdersExists = tableCheck.rows[0].exists;
+      
+      if (!subOrdersExists) {
+        console.warn('[Marketplace] sub_orders table does not exist. Run migration: node run-sub-orders-migration.js');
+        return [];
+      }
+      
       let statusCondition = '';
       const params = [merchantId];
       
@@ -468,6 +586,18 @@ class MarketplaceService {
     const merchantDb = db.getDb('merchant');
     
     try {
+      // Check if sub_orders table exists
+      const tableCheck = await merchantDb.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables 
+          WHERE table_name = 'sub_orders'
+        )
+      `);
+      
+      if (!tableCheck.rows[0].exists) {
+        throw new Error('Order system not initialized. Please contact administrator.');
+      }
+      
       const orderCheck = await merchantDb.query(`
         SELECT * FROM sub_orders WHERE id = $1 AND seller_id = $2 LIMIT 1
       `, [orderId, merchantId]);

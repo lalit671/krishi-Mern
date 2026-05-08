@@ -26,30 +26,45 @@ export default function OrdersPage() {
         
         if (res.ok) {
           // Transform the data to match OrderTracker interface
-          const transformedOrders = data.map((order: any) => ({
-            orderId: order.id,
-            items: (order.items || []).map((item: any) => ({
-              listingId: item.listing_id,
-              title: item.title,
-              price: item.price_per_kg,
-              unit: 'kg',
-              image: 'https://images.unsplash.com/photo-1595292149461-a02b1ebcdaa7?auto=format&fit=crop&q=80&w=400',
-              quantity: item.quantity_kg,
-              subtotal: item.total
-            })),
-            totalAmount: parseFloat(order.total_cost),
-            paymentMethod: order.payment_method.toLowerCase(),
-            status: order.status,
-            trackingHistory: [
-              {
-                status: 'ordered',
-                label: 'Order Placed',
-                timestamp: order.created_at
-              }
-            ],
-            createdAt: order.created_at,
-            deliveryCode: order.delivery_code
-          }));
+          const transformedOrders = data.map((order: any) => {
+            // Parse tracking history if it's a string
+            let trackingHistory = [];
+            if (order.tracking_history) {
+              trackingHistory = typeof order.tracking_history === 'string' 
+                ? JSON.parse(order.tracking_history) 
+                : order.tracking_history;
+            }
+            
+            // If no tracking history, create default
+            if (!trackingHistory || trackingHistory.length === 0) {
+              trackingHistory = [
+                {
+                  status: order.status || 'ordered',
+                  label: 'Order Placed',
+                  timestamp: order.created_at
+                }
+              ];
+            }
+            
+            return {
+              orderId: order.id,
+              items: (order.items || []).map((item: any) => ({
+                listingId: item.listing_id,
+                title: item.title || 'Product',
+                price: item.price_per_kg || item.price || 0,
+                unit: item.unit || 'kg',
+                image: item.image || 'https://images.unsplash.com/photo-1595292149461-a02b1ebcdaa7?auto=format&fit=crop&q=80&w=400',
+                quantity: item.quantity_kg || item.quantity || 0,
+                subtotal: item.total || 0
+              })),
+              totalAmount: parseFloat(order.total_cost || 0),
+              paymentMethod: (order.payment_method || 'cod').toLowerCase(),
+              status: order.status || 'ordered',
+              trackingHistory: trackingHistory,
+              createdAt: order.created_at,
+              deliveryCode: order.delivery_code
+            };
+          });
           
           setOrders(transformedOrders);
         } else {
