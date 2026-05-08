@@ -11,6 +11,7 @@ import { useAuth } from "@/context/AuthContext";
 import { data } from "framer-motion/client";
 
 const FarmMap = dynamic(() => import("@/components/MapComponent"), { ssr: false });
+const AiAdvisor = dynamic(() => import("@/components/AiAdvisor"), { ssr: false });
 
 export default function Onboarding() {
     const router = useRouter();
@@ -349,6 +350,9 @@ export default function Onboarding() {
 
                 </AnimatePresence>
             </div>
+            
+            {/* AI Chatbot Assistant */}
+            <AiAdvisor />
         </div>
     );
 }
