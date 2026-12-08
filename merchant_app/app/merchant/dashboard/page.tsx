@@ -24,6 +24,10 @@ interface Stats {
   shippedOrders: number; deliveredOrders: number; totalRevenue: number;
   totalProducts: number; lowStockCount: number;
   lowStockItems: any[]; recentOrders: any[];
+
+
+
+
 }
 
 export default function MerchantDashboard() {
